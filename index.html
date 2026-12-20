@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="app-version" content="1.0.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://www.youtube.com https://s.ytimg.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://i.ytimg.com https://yt3.ggpht.com; connect-src 'self' https://tvqvgkyzgxkklqrqdaaw.supabase.co wss://tvqvgkyzgxkklqrqdaaw.supabase.co; frame-src https://www.youtube.com https://www.youtube-nocookie.com; object-src 'none'; base-uri 'self'; form-action 'self';" />
+  <title>HACHI 音樂存檔站</title>
+  <link rel="stylesheet" href="styles.css?v=1.0.0" />
+</head>
+<body>
+  <!-- Auth Screen -->
+  <section id="auth-view" class="auth-view">
+    <div class="auth-card">
+      <div class="brand-badge">🐝 PERSONAL ARCHIVE</div>
+      <h1 class="auth-title">HACHI 音樂存檔站</h1>
+      <p class="auth-subtitle">個人專用歌回時間軸索引與連播播放器</p>
+
+      <form id="login-form" class="auth-form">
+        <label class="field">
+          <span>電子郵件</span>
+          <input id="login-email" type="email" autocomplete="email" placeholder="you@example.com" required />
+        </label>
+        <label class="field" id="password-field">
+          <span>密碼</span>
+          <input id="login-password" type="password" autocomplete="current-password" placeholder="請輸入密碼" />
+        </label>
+        <button id="btn-login" type="submit" class="btn btn-primary btn-full">登入</button>
+      </form>
+
+      <div class="auth-actions">
+        <button id="btn-magic-link" type="button" class="btn btn-ghost btn-sm">寄送免密碼登入連結</button>
+        <button id="btn-reset-pw" type="button" class="btn btn-ghost btn-sm">首次登入／設定密碼</button>
+      </div>
+      <p id="auth-message" class="auth-message" hidden></p>
+    </div>
+  </section>
+
+  <!-- Password Recovery Modal -->
+  <div id="recovery-modal" class="modal-backdrop" hidden>
+    <div class="modal-card">
+      <h2>設定新密碼</h2>
+      <p class="muted">請為你的帳號設定一組至少 8 碼的新密碼。</p>
+      <form id="recovery-form" class="auth-form">
+        <label class="field">
+          <span>新密碼</span>
+          <input id="new-password" type="password" minlength="8" autocomplete="new-password" required />
+        </label>
+        <div class="modal-buttons">
+          <button type="submit" class="btn btn-primary">儲存密碼</button>
+          <button id="btn-cancel-recovery" type="button" class="btn btn-ghost">取消</button>
+        </div>
+      </form>
+      <p id="recovery-msg" class="auth-message" hidden></p>
+    </div>
+  </div>
+
+  <!-- Main App Shell -->
+  <div id="app-shell" class="app-shell" hidden>
+    <header class="topbar">
+      <div class="topbar-left">
+        <span class="logo-mark">🐝</span>
+        <div>
+          <h1 class="app-title">HACHI 音樂存檔站</h1>
+          <div id="stats-bar" class="stats-bar">載入資料中…</div>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <button id="btn-theme" type="button" class="btn btn-ghost btn-icon" title="切換深淺色主題" aria-label="切換深淺色主題">☀️</button>
+        <button id="btn-logout" type="button" class="btn btn-ghost btn-sm">登出</button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <!-- Left / Main Content Area -->
+      <main class="main-panel">
+        <nav class="tabs" role="tablist" aria-label="主要功能分頁">
+          <button class="tab active" role="tab" aria-selected="true" data-tab="songs">曲目搜尋</button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="videos">場次與作品</button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="playlists">我的歌單</button>
+        </nav>
+
+        <!-- TAB 1: Song Search -->
+        <section id="tab-songs" class="tab-panel">
+          <div class="toolbar">
+            <div class="search-box">
+              <input id="song-search" type="search" placeholder="搜尋歌名、原唱或場次標題…" aria-label="搜尋曲目" />
+              <button id="btn-clear-search" type="button" class="btn-clear" title="清除搜尋" hidden>✕</button>
+            </div>
+            <label class="checkbox-inline">
+              <input id="filter-missing-end" type="checkbox" />
+              <span>只看未標結束時間</span>
+            </label>
+          </div>
+
+          <div id="song-type-chips" class="chips" role="group" aria-label="曲目類型篩選">
+            <button class="chip active" data-type="全部">全部</button>
+            <button class="chip" data-type="原創">原創</button>
+            <button class="chip" data-type="翻唱">翻唱</button>
+            <button class="chip" data-type="Midnight">Midnight</button>
+            <button class="chip" data-type="Honeycomb">Honeycomb</button>
+            <button class="chip" data-type="演唱會">演唱會</button>
+            <button class="chip" data-type="其他歌回">其他歌回</button>
+          </div>
+
+          <div class="list-header">
+            <span id="song-result-count" class="muted">載入中…</span>
+            <button id="btn-play-filtered" type="button" class="btn btn-secondary btn-sm">▶ 連播目前結果（前 50 首）</button>
+          </div>
+
+          <div id="song-list" class="song-list"></div>
+          <div id="song-load-more-wrap" class="load-more-wrap" hidden>
+            <button id="btn-load-more-songs" type="button" class="btn btn-ghost">載入更多曲目</button>
+          </div>
+        </section>
+
+        <!-- TAB 2: Videos / Streams -->
+        <section id="tab-videos" class="tab-panel" hidden>
+          <div class="toolbar">
+            <div class="search-box">
+              <input id="video-search" type="search" placeholder="搜尋場次標題或日期（如 2026-12）…" aria-label="搜尋場次" />
+            </div>
+            <select id="video-sort" class="select-input" aria-label="排序方式">
+              <option value="desc">日期：新到舊</option>
+              <option value="asc">日期：舊到新</option>
+            </select>
+          </div>
+
+          <div id="video-type-chips" class="chips" role="group" aria-label="場次類型篩選">
+            <button class="chip active" data-type="全部">全部</button>
+            <button class="chip" data-type="原創">原創</button>
+            <button class="chip" data-type="翻唱">翻唱</button>
+            <button class="chip" data-type="Midnight">Midnight</button>
+            <button class="chip" data-type="Honeycomb">Honeycomb</button>
+            <button class="chip" data-type="演唱會">演唱會</button>
+            <button class="chip" data-type="其他歌回">其他歌回</button>
+          </div>
+
+          <div class="list-header">
+            <span id="video-result-count" class="muted">載入中…</span>
+          </div>
+
+          <div id="video-list" class="video-list"></div>
+          <div id="video-load-more-wrap" class="load-more-wrap" hidden>
+            <button id="btn-load-more-videos" type="button" class="btn btn-ghost">載入更多場次</button>
+          </div>
+        </section>
+
+        <!-- TAB 3: Custom Playlists -->
+        <section id="tab-playlists" class="tab-panel" hidden>
+          <div class="playlist-toolbar">
+            <form id="create-playlist-form" class="inline-form">
+              <input id="new-playlist-name" type="text" placeholder="輸入新歌單名稱…" maxlength="60" required />
+              <button type="submit" class="btn btn-primary btn-sm">＋ 建立歌單</button>
+            </form>
+          </div>
+
+          <div class="playlists-layout">
+            <aside id="playlist-sidebar" class="playlist-sidebar"></aside>
+            <div id="playlist-detail" class="playlist-detail">
+              <p class="empty-state">選擇左側歌單，或先建立一個新的自訂歌單。</p>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <!-- Persistent Player Panel (Right sidebar on desktop, expandable drawer on mobile) -->
+      <aside id="player-panel" class="player-panel" aria-label="常駐播放器">
+        <div class="mobile-drawer-header">
+          <span class="drawer-title">正在播放與待播清單</span>
+          <button id="btn-collapse-player" type="button" class="btn btn-ghost btn-sm">收合 ▾</button>
+        </div>
+
+        <div class="yt-frame-wrap">
+          <div id="yt-player"></div>
+          <div id="yt-placeholder" class="yt-placeholder">點選任一首曲目開始播放</div>
+        </div>
+
+        <div class="now-playing">
+          <div class="np-meta">
+            <div id="np-title" class="np-title">尚未選擇曲目</div>
+            <div id="np-sub" class="np-sub muted">可從「曲目搜尋」或「場次與作品」點播</div>
+          </div>
+          <div class="np-time-row">
+            <span id="np-current-time">0:00</span>
+            <span id="np-range-label" class="muted">--:-- ~ --:--</span>
+          </div>
+          <div class="progress-track">
+            <div id="np-progress-fill" class="progress-fill"></div>
+          </div>
+        </div>
+
+        <div class="player-controls">
+          <button id="btn-shuffle" type="button" class="btn btn-ghost btn-icon" title="隨機播放：關" aria-label="隨機播放">🔀</button>
+          <button id="btn-prev" type="button" class="btn btn-ghost btn-icon" title="上一首" aria-label="上一首">⏮</button>
+          <button id="btn-play-pause" type="button" class="btn btn-primary btn-play" title="播放／暫停" aria-label="播放或暫停">▶</button>
+          <button id="btn-next" type="button" class="btn btn-ghost btn-icon" title="下一首" aria-label="下一首">⏭</button>
+          <button id="btn-repeat" type="button" class="btn btn-ghost btn-icon" title="循環播放：關" aria-label="循環播放">🔁</button>
+        </div>
+
+        <!-- Mark End Time Box -->
+        <div class="end-time-box">
+          <div class="end-time-row">
+            <button id="btn-mark-end" type="button" class="btn btn-accent btn-sm" disabled>⏱ 記下結束時間</button>
+            <input id="manual-end-input" type="text" class="time-input" placeholder="mm:ss" title="或手動輸入結束時間（如 14:32）" aria-label="手動輸入結束時間" />
+            <button id="btn-save-manual-end" type="button" class="btn btn-ghost btn-sm" disabled>儲存</button>
+            <button id="btn-clear-end" type="button" class="btn btn-ghost btn-sm" title="清除結束時間" disabled>清除</button>
+          </div>
+          <div id="end-time-hint" class="muted small-hint">播放到歌曲唱完時點「記下結束時間」，下次就會自動切下一首。</div>
+        </div>
+
+        <!-- Queue Section -->
+        <div class="queue-section">
+          <div class="queue-header">
+            <span id="queue-title">待播清單 (0)</span>
+            <div class="queue-header-actions">
+              <button id="btn-open-yt" type="button" class="btn btn-ghost btn-xs" disabled>YouTube ↗</button>
+              <button id="btn-clear-queue" type="button" class="btn btn-ghost btn-xs">清空</button>
+            </div>
+          </div>
+          <div id="queue-list" class="queue-list">
+            <p class="empty-state small">待播清單是空的</p>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <!-- Mobile Persistent Bottom Mini Bar -->
+    <div id="mobile-mini-bar" class="mobile-mini-bar">
+      <button id="btn-expand-player" type="button" class="mini-info">
+        <span id="mini-title" class="mini-title">尚未播放</span>
+        <span id="mini-sub" class="mini-sub">點擊展開播放器</span>
+      </button>
+      <div class="mini-controls">
+        <button id="btn-mini-play" type="button" class="btn btn-primary btn-icon" aria-label="播放或暫停">▶</button>
+        <button id="btn-mini-next" type="button" class="btn btn-ghost btn-icon" aria-label="下一首">⏭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add to Playlist Modal -->
+  <div id="add-playlist-modal" class="modal-backdrop" hidden>
+    <div class="modal-card">
+      <h2>加入歌單</h2>
+      <p id="add-pl-song-label" class="muted"></p>
+      <div id="add-pl-list" class="add-pl-list"></div>
+      <div class="modal-buttons">
+        <button id="btn-close-add-pl" type="button" class="btn btn-ghost">關閉</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.8/dist/umd/supabase.js" integrity="sha384-l7yJnh/cWKcqeTC5adHUdc5b+J4Kb2QTGRSkCQehn1YT5xEFlrgwnXOYuvrtI1F6" crossorigin="anonymous"></script>
+  <script src="config.js?v=1.0.0"></script>
+  <script src="app.js?v=1.0.0"></script>
+</body>
+</html>
