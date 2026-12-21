@@ -50,6 +50,7 @@ create table public.songs (
   source text not null default 'holodex',
   notes text,
   aliases text[] not null default '{}',
+  end_sec_source text check (end_sec_source is null or end_sec_source in ('holodex', 'mv', 'estimated_hachi', 'estimated_itunes', 'manual', 'short_skipped')),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (video_id, start_sec)

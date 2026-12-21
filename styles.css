@@ -787,3 +787,47 @@ button, input, select {
   .song-actions { flex-wrap: wrap; justify-content: flex-end; }
 }
 
+
+/* v1.2: estimated end time badges and done-next button */
+.badge-estimate,
+.badge-short {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 17px;
+  font-weight: 600;
+  vertical-align: 1px;
+  white-space: nowrap;
+  cursor: help;
+}
+.badge-estimate {
+  color: #c9b8ff;
+  background: rgba(167, 139, 250, 0.14);
+  border: 1px dashed rgba(167, 139, 250, 0.55);
+}
+.badge-short {
+  color: #a7b4c8;
+  background: rgba(148, 163, 184, 0.12);
+  border: 1px dashed rgba(148, 163, 184, 0.5);
+}
+[data-theme="light"] .badge-estimate { color: #5b37b8; }
+[data-theme="light"] .badge-short { color: #55627a; }
+#np-end-badge { display: inline-flex; align-items: center; }
+.btn-done-next {
+  display: block;
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 10px 12px;
+  font-size: 15px;
+  font-weight: 700;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(82, 217, 168, 0.6);
+  background: linear-gradient(135deg, rgba(52, 211, 153, 0.28), rgba(96, 165, 250, 0.22));
+  color: #7ef0c6;
+  cursor: pointer;
+}
+.btn-done-next:hover:not(:disabled) { filter: brightness(1.15); }
+.btn-done-next:disabled { opacity: 0.45; cursor: not-allowed; }
+[data-theme="light"] .btn-done-next { color: #0b6b4a; }

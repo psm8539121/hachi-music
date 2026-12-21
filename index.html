@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="app-version" content="1.1" />
+  <meta name="app-version" content="1.2" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://www.youtube.com https://s.ytimg.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://i.ytimg.com https://yt3.ggpht.com; connect-src 'self' https://tvqvgkyzgxkklqrqdaaw.supabase.co wss://tvqvgkyzgxkklqrqdaaw.supabase.co; frame-src https://www.youtube.com https://www.youtube-nocookie.com; object-src 'none'; base-uri 'self'; form-action 'self';" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%90%9D%3C/text%3E%3C/svg%3E" />
   <title>HACHI 音樂存檔站</title>
-  <link rel="stylesheet" href="styles.css?v=1.1" />
+  <link rel="stylesheet" href="styles.css?v=1.2" />
 </head>
 <body>
   <!-- Auth Screen -->
@@ -90,7 +90,7 @@
             </div>
             <label class="checkbox-inline">
               <input id="filter-missing-end" type="checkbox" />
-              <span>只看未標結束時間</span>
+              <span>缺結束時間／推估</span>
             </label>
           </div>
 
@@ -184,7 +184,7 @@
           </div>
           <div class="np-time-row">
             <span id="np-current-time">0:00</span>
-            <span id="np-range-label" class="muted">--:-- ~ --:--</span>
+            <span id="np-range-label" class="muted">--:-- ~ --:--</span><span id="np-end-badge"></span>
           </div>
           <div class="progress-track">
             <div id="np-progress-fill" class="progress-fill"></div>
@@ -201,6 +201,7 @@
 
         <!-- Mark End Time Box -->
         <div class="end-time-box">
+          <button id="btn-done-next" type="button" class="btn btn-done-next" disabled title="記下目前播放時間為結束時間，並立即播放下一首">✓ 唱完了・下一首</button>
           <div class="end-time-row">
             <button id="btn-mark-end" type="button" class="btn btn-accent btn-sm" disabled>⏱ 記下結束時間</button>
             <input id="manual-end-input" type="text" class="time-input" placeholder="mm:ss" title="或手動輸入結束時間（如 14:32）" aria-label="手動輸入結束時間" />
@@ -282,7 +283,7 @@
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.8/dist/umd/supabase.js" integrity="sha384-l7yJnh/cWKcqeTC5adHUdc5b+J4Kb2QTGRSkCQehn1YT5xEFlrgwnXOYuvrtI1F6" crossorigin="anonymous"></script>
-  <script src="config.js?v=1.1"></script>
-  <script src="app.js?v=1.1"></script>
+  <script src="config.js?v=1.2"></script>
+  <script src="app.js?v=1.2"></script>
 </body>
 </html>

@@ -276,7 +276,7 @@
     try {
       const [videos, songs, playlists, plItems] = await Promise.all([
         fetchAllPaginated("videos", "id,artist_id,title,published_at,duration_sec,video_type,thumbnail_url,source", "published_at", false),
-        fetchAllPaginated("songs", "id,video_id,artist_id,title,original_artist,aliases,start_sec,end_sec,source,notes", "start_sec", true),
+        fetchAllPaginated("songs", "id,video_id,artist_id,title,original_artist,aliases,start_sec,end_sec,end_sec_source,source,notes", "start_sec", true),
         fetchAllPaginated("playlists", "id,user_id,name,created_at", "created_at", false),
         fetchAllPaginated("playlist_items", "id,playlist_id,song_id,position", "position", true)
       ]);
@@ -328,7 +328,8 @@
 
   function updateStatsBar() {
     const missingEnd = state.songs.filter((s) => s.end_sec == null).length;
-    $("stats-bar").textContent = `共 ${state.videos.length} 場影片 · ${state.songs.length} 首曲目（未標結束 ${missingEnd} 首）`;
+    const estimated = state.songs.filter(isEstimated).length;
+    $("stats-bar").textContent = `共 ${state.videos.length} 場影片 · ${state.songs.length} 首曲目（未標結束 ${missingEnd} 首 · 推估 ${estimated} 首）`;
   }
 
   // ---- Tabs ----
@@ -356,7 +357,7 @@
     const qCompact = qNorm.replace(/ /g, "");
     return state.songs.filter((s) => {
       if (state.songType !== "全部" && s._video.video_type !== state.songType) return false;
-      if (state.onlyMissingEnd && s.end_sec != null) return false;
+      if (state.onlyMissingEnd && !(s.end_sec == null || isEstimated(s))) return false;
       if (tokens.length > 0) {
         const allTokens = tokens.every((tk) => s._searchNorm.includes(tk) || s._searchCompact.includes(tk));
         const compactHit = qCompact.length > 0 && s._searchCompact.includes(qCompact);
@@ -384,12 +385,28 @@
     $("song-load-more-wrap").hidden = shown.length >= list.length;
   }
 
+  function isEstimated(s) {
+    return !!s && s.end_sec != null && typeof s.end_sec_source === "string" && s.end_sec_source.startsWith("estimated_");
+  }
+
+  function endBadgeHtml(s) {
+    if (!s) return "";
+    if (isEstimated(s)) {
+      const tip = s.end_sec_source === "estimated_itunes" ? "依 iTunes 原曲長度推估" : "依 HACHI 過往同曲長度推估";
+      return ` <span class="badge-estimate" title="${tip}">推估</span>`;
+    }
+    if (s.end_sec == null && s.end_sec_source === "short_skipped") {
+      return ` <span class="badge-short" title="短版／無伴奏版本，長度與原曲不同，未自動推估">短版／待補</span>`;
+    }
+    return "";
+  }
+
   function renderSongRowHtml(s, currentSongId) {
     const v = s._video;
     const isPlaying = s.id === currentSongId;
     const timeRange = s.end_sec != null
-      ? `${formatSec(s.start_sec)} ~ ${formatSec(s.end_sec)}（${formatSec(s.end_sec - s.start_sec)}）`
-      : `${formatSec(s.start_sec)} 起 · <span class="tag-no-end">未標結束時間</span>`;
+      ? `${formatSec(s.start_sec)} ~ ${formatSec(s.end_sec)}（${formatSec(s.end_sec - s.start_sec)}）${endBadgeHtml(s)}`
+      : `${formatSec(s.start_sec)} 起 · <span class="tag-no-end">未標結束時間</span>${endBadgeHtml(s)}`;
     return `
       <article class="song-row${isPlaying ? " playing" : ""}" data-song-id="${escapeHtml(s.id)}">
         <div class="song-main">
@@ -628,7 +645,7 @@
                 </div>
                 <div class="song-meta">
                   <span>${formatDate(v.published_at)}</span>
-                  <span>${formatSec(s.start_sec)} ~ ${s.end_sec != null ? formatSec(s.end_sec) : "未標結束"}</span>
+                  <span>${formatSec(s.start_sec)} ~ ${s.end_sec != null ? formatSec(s.end_sec) : "未標結束"}${endBadgeHtml(s)}</span>
                 </div>
               </div>
               <div class="song-actions">
@@ -956,12 +973,14 @@
     $("btn-mark-end").disabled = !hasSong;
     $("btn-save-manual-end").disabled = !hasSong;
     $("btn-clear-end").disabled = !hasSong || song.end_sec == null;
+    $("btn-done-next").disabled = !hasSong;
     $("btn-open-yt").disabled = !hasSong;
 
     if (!hasSong) {
       $("np-title").textContent = "尚未選擇曲目";
       $("np-sub").textContent = "可從「曲目搜尋」或「場次與作品」點播";
       $("np-range-label").textContent = "--:-- ~ --:--";
+      $("np-end-badge").innerHTML = "";
       $("np-current-time").textContent = "0:00";
       $("np-progress-fill").style.width = "0%";
       $("mini-title").textContent = "尚未播放";
@@ -974,6 +993,7 @@
     $("np-title").textContent = song.title;
     $("np-sub").textContent = `${song.original_artist ? song.original_artist + " · " : ""}${v.video_type} · ${formatDate(v.published_at)}`;
     $("np-range-label").textContent = `${formatSec(song.start_sec)} ~ ${song.end_sec != null ? formatSec(song.end_sec) : "未標結束"}`;
+    $("np-end-badge").innerHTML = endBadgeHtml(song);
     $("manual-end-input").value = song.end_sec != null ? formatSec(song.end_sec) : "";
     $("mini-title").textContent = song.title;
     $("mini-sub").textContent = `${song.original_artist || v.video_type} · ${formatDate(v.published_at)}`;
@@ -1059,7 +1079,7 @@
       <div class="queue-item${idx === state.queueIndex ? " active" : ""}">
         <div class="queue-item-info" data-action="q-jump" data-q-index="${idx}">
           <div class="queue-item-title">${idx === state.queueIndex ? "▶ " : ""}${escapeHtml(s.title)}</div>
-          <div class="queue-item-sub">${escapeHtml(s.original_artist || s._video.video_type)} · ${formatSec(s.start_sec)} ~ ${s.end_sec != null ? formatSec(s.end_sec) : "未標"}</div>
+          <div class="queue-item-sub">${escapeHtml(s.original_artist || s._video.video_type)} · ${formatSec(s.start_sec)} ~ ${s.end_sec != null ? formatSec(s.end_sec) : "未標"}${endBadgeHtml(s)}</div>
         </div>
         <div class="queue-item-btns">
           <button type="button" class="btn btn-ghost btn-xs" data-action="q-up" data-q-index="${idx}" ${idx === 0 ? "disabled" : ""} title="上移">↑</button>
@@ -1103,12 +1123,15 @@
       showToast(`結束時間必須大於開唱時間（${formatSec(song.start_sec)}）`);
       return;
     }
-    const { error } = await sb.from("songs").update({ end_sec: newEndSec }).eq("id", song.id);
+    // Manual save marks the end time as confirmed; clearing restores the short-version flag if applicable.
+    const newSource = newEndSec != null ? "manual" : (song.end_sec_source === "short_skipped" ? "short_skipped" : null);
+    const { error } = await sb.from("songs").update({ end_sec: newEndSec, end_sec_source: newSource }).eq("id", song.id);
     if (error) {
       showToast("儲存結束時間失敗：" + error.message);
-      return;
+      return false;
     }
     song.end_sec = newEndSec;
+    song.end_sec_source = newSource;
     updateStatsBar();
     updateNowPlayingUI(song);
     renderQueue();
@@ -1116,6 +1139,51 @@
     if (state.activeTab === "videos") renderVideos();
     if (state.activeTab === "playlists") renderPlaylistDetail();
     showToast(newEndSec != null ? `已記下結束時間：${formatSec(newEndSec)}` : "已清除結束時間");
+    return true;
+  }
+
+  // v1.2: 「唱完了・下一首」 — save current playback time as confirmed end, then go to the next queue item.
+  let doneNextBusy = false;
+  async function markDoneAndNext() {
+    const song = state.queue[state.queueIndex];
+    if (!song || doneNextBusy) return;
+    const idxAtClick = state.queueIndex;
+    const cur = state.ytPlayer && typeof state.ytPlayer.getCurrentTime === "function"
+      ? Math.floor(state.ytPlayer.getCurrentTime())
+      : 0;
+    if (cur <= song.start_sec) {
+      showToast(`目前秒數（${formatSec(cur)}）尚未超過開唱時間（${formatSec(song.start_sec)}），請播到唱完再按。`);
+      return;
+    }
+    doneNextBusy = true;
+    $("btn-done-next").disabled = true;
+    try {
+      const { error } = await sb.from("songs").update({ end_sec: cur, end_sec_source: "manual" }).eq("id", song.id);
+      if (error) {
+        showToast("儲存結束時間失敗：" + error.message);
+        return;
+      }
+      song.end_sec = cur;
+      song.end_sec_source = "manual";
+      updateStatsBar();
+      renderQueue();
+      if (state.activeTab === "songs") renderSongs();
+      if (state.activeTab === "videos") renderVideos();
+      if (state.activeTab === "playlists") renderPlaylistDetail();
+      showToast(`已記下「${song.title}」結束時間：${formatSec(cur)}`);
+      if (state.queueIndex === idxAtClick) {
+        const next = idxAtClick + 1;
+        if (next < state.queue.length) {
+          playQueueIndex(next);
+        } else {
+          updateNowPlayingUI(song);
+          showToast("已是待播清單最後一首");
+        }
+      }
+    } finally {
+      doneNextBusy = false;
+      $("btn-done-next").disabled = state.queueIndex < 0;
+    }
   }
 
   function bindPlayerEvents() {
@@ -1148,6 +1216,8 @@
       btn.title = label;
       showToast(label);
     });
+
+    $("btn-done-next").addEventListener("click", () => markDoneAndNext());
 
     $("btn-mark-end").addEventListener("click", async () => {
       const song = state.queue[state.queueIndex];
