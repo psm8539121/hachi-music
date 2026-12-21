@@ -49,6 +49,7 @@ create table public.songs (
   end_sec integer check (end_sec is null or end_sec > start_sec),
   source text not null default 'holodex',
   notes text,
+  aliases text[] not null default '{}',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (video_id, start_sec)
@@ -84,6 +85,7 @@ create index idx_songs_video_start on public.songs (video_id, start_sec);
 create index idx_songs_artist_id on public.songs (artist_id);
 create index idx_songs_title_trgm on public.songs using gin (title extensions.gin_trgm_ops);
 create index idx_songs_orig_artist_trgm on public.songs using gin (original_artist extensions.gin_trgm_ops);
+create index idx_songs_aliases_gin on public.songs using gin (aliases);
 create index idx_playlists_user_created on public.playlists (user_id, created_at desc);
 create index idx_playlist_items_playlist_pos on public.playlist_items (playlist_id, position);
 create index idx_playlist_items_song_id on public.playlist_items (song_id);

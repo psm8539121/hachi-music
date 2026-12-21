@@ -769,3 +769,21 @@ button, input, select {
 
   .toast { bottom: 76px; }
 }
+
+/* v1.1 song edit modal */
+.modal-card-wide { max-width: 480px; }
+#edit-song-form textarea {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  resize: vertical;
+  min-height: 84px;
+}
+#edit-song-form textarea:focus { outline: 2px solid var(--accent); border-color: transparent; }
+#edit-song-context { margin: 0 0 12px; word-break: break-word; }
+@media (max-width: 959px) {
+  .song-actions { flex-wrap: wrap; justify-content: flex-end; }
+}
+

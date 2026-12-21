@@ -7,6 +7,24 @@
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
   });
 
+
+  // ---- Search normalization (v1.1) ----
+  // NFKC (full-width -> half-width), lowercase, Katakana -> Hiragana, strip punctuation/symbols, collapse spaces.
+  function normalizeForSearch(str) {
+    if (str == null) return "";
+    let s = String(str).normalize("NFKC").toLowerCase();
+    s = s.replace(/[\u30a1-\u30f6]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0x60));
+    s = s.replace(/[\p{P}\p{S}\p{C}]+/gu, " ");
+    return s.replace(/\s+/g, " ").trim();
+  }
+
+  function buildSongSearchIndex(s) {
+    const parts = [s.title || "", s.original_artist || "", ...(Array.isArray(s.aliases) ? s.aliases : []), (s._video && s._video.title) || ""];
+    const normParts = parts.map(normalizeForSearch).filter(Boolean);
+    s._searchNorm = normParts.join(" ");
+    s._searchCompact = normParts.map((p) => p.replace(/ /g, "")).join(" ");
+  }
+
   // ---- State ----
   const state = {
     user: null,
@@ -258,7 +276,7 @@
     try {
       const [videos, songs, playlists, plItems] = await Promise.all([
         fetchAllPaginated("videos", "id,artist_id,title,published_at,duration_sec,video_type,thumbnail_url,source", "published_at", false),
-        fetchAllPaginated("songs", "id,video_id,artist_id,title,original_artist,start_sec,end_sec,source,notes", "start_sec", true),
+        fetchAllPaginated("songs", "id,video_id,artist_id,title,original_artist,aliases,start_sec,end_sec,source,notes", "start_sec", true),
         fetchAllPaginated("playlists", "id,user_id,name,created_at", "created_at", false),
         fetchAllPaginated("playlist_items", "id,playlist_id,song_id,position", "position", true)
       ]);
@@ -272,7 +290,7 @@
       for (const s of songs) {
         const v = state.videoById.get(s.video_id);
         s._video = v || { id: s.video_id, title: "", published_at: "", video_type: "其他" };
-        s._searchText = [s.title, s.original_artist || "", s._video.title || ""].join(" ").toLowerCase();
+        buildSongSearchIndex(s);
         state.songsById.set(s.id, s);
         if (!state.songsByVideo.has(s.video_id)) state.songsByVideo.set(s.video_id, []);
         state.songsByVideo.get(s.video_id).push(s);
@@ -333,15 +351,16 @@
 
   // ---- TAB 1: Songs ----
   function getFilteredSongs() {
-    const q = state.songQuery.trim().toLowerCase();
-    const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
+    const qNorm = normalizeForSearch(state.songQuery);
+    const tokens = qNorm ? qNorm.split(" ").filter(Boolean) : [];
+    const qCompact = qNorm.replace(/ /g, "");
     return state.songs.filter((s) => {
       if (state.songType !== "全部" && s._video.video_type !== state.songType) return false;
       if (state.onlyMissingEnd && s.end_sec != null) return false;
       if (tokens.length > 0) {
-        for (const tk of tokens) {
-          if (!s._searchText.includes(tk)) return false;
-        }
+        const allTokens = tokens.every((tk) => s._searchNorm.includes(tk) || s._searchCompact.includes(tk));
+        const compactHit = qCompact.length > 0 && s._searchCompact.includes(qCompact);
+        if (!allTokens && !compactHit) return false;
       }
       return true;
     });
@@ -389,6 +408,7 @@
           <button type="button" class="btn btn-primary btn-xs" data-action="play-song" data-song-id="${escapeHtml(s.id)}" title="立即播放">▶</button>
           <button type="button" class="btn btn-secondary btn-xs" data-action="queue-song" data-song-id="${escapeHtml(s.id)}" title="加入待播清單">＋待播</button>
           <button type="button" class="btn btn-ghost btn-xs" data-action="add-pl-song" data-song-id="${escapeHtml(s.id)}" title="加入自訂歌單">＋歌單</button>
+          <button type="button" class="btn btn-ghost btn-xs" data-action="edit-song" data-song-id="${escapeHtml(s.id)}" title="編輯歌名、原唱與別名">✎ 編輯</button>
         </div>
       </article>
     `;
@@ -449,8 +469,12 @@
     const list = state.videos.filter((v) => {
       if (state.videoType !== "全部" && v.video_type !== state.videoType) return false;
       if (q) {
-        const hay = ((v.title || "") + " " + formatDate(v.published_at)).toLowerCase();
-        if (!hay.includes(q)) return false;
+        const hay = normalizeForSearch((v.title || "") + " " + formatDate(v.published_at));
+        const hayCompact = hay.replace(/ /g, "");
+        const qn = normalizeForSearch(q);
+        const toks = qn.split(" ").filter(Boolean);
+        const ok = toks.every((tk) => hay.includes(tk) || hayCompact.includes(tk)) || hayCompact.includes(qn.replace(/ /g, ""));
+        if (qn && !ok) return false;
       }
       return true;
     });
@@ -757,6 +781,8 @@
           renderQueue();
           showToast(`已加入待播：${s.title}`);
         }
+      } else if (action === "edit-song") {
+        openEditSongModal(btn.dataset.songId);
       } else if (action === "add-pl-song") {
         openAddToPlaylistModal(btn.dataset.songId);
       } else if (action === "confirm-add-pl") {
@@ -1176,6 +1202,94 @@
     });
   }
 
+
+  // ---- Song edit modal (v1.1) ----
+  let editingSongId = null;
+
+  function parseAliasesInput(text) {
+    const seen = new Set();
+    const out = [];
+    for (const raw of String(text || "").split(/[,，\n\r]+/)) {
+      const v = raw.trim();
+      if (!v) continue;
+      const key = v.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(v.slice(0, 200));
+    }
+    return out.slice(0, 60);
+  }
+
+  function openEditSongModal(songId) {
+    const s = state.songsById.get(songId);
+    if (!s) return;
+    editingSongId = songId;
+    const v = s._video || {};
+    $("edit-song-context").textContent = `${formatDate(v.published_at)} · ${v.title || ""}`;
+    $("edit-song-title").value = s.title || "";
+    $("edit-song-artist").value = s.original_artist || "";
+    $("edit-song-aliases").value = (Array.isArray(s.aliases) ? s.aliases : []).join("\n");
+    $("edit-song-msg").hidden = true;
+    $("edit-song-modal").hidden = false;
+    setTimeout(() => $("edit-song-title").focus(), 0);
+  }
+
+  function closeEditSongModal() {
+    $("edit-song-modal").hidden = true;
+    editingSongId = null;
+  }
+
+  function rerenderAfterSongEdit(song) {
+    renderQueue();
+    if (state.queueIndex >= 0 && state.queue[state.queueIndex] && state.queue[state.queueIndex].id === song.id) {
+      updateNowPlayingUI(song);
+    }
+    renderSongs();
+    renderVideos();
+    renderPlaylistDetail();
+  }
+
+  function bindEditSongEvents() {
+    $("btn-cancel-edit-song").addEventListener("click", closeEditSongModal);
+    $("edit-song-modal").addEventListener("click", (e) => {
+      if (e.target === $("edit-song-modal")) closeEditSongModal();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !$("edit-song-modal").hidden) closeEditSongModal();
+    });
+    $("edit-song-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const s = editingSongId ? state.songsById.get(editingSongId) : null;
+      if (!s) return;
+      const msg = $("edit-song-msg");
+      const title = $("edit-song-title").value.trim();
+      const artistRaw = $("edit-song-artist").value.trim();
+      const aliases = parseAliasesInput($("edit-song-aliases").value);
+      if (!title) {
+        msg.textContent = "歌名不可空白。";
+        msg.hidden = false;
+        return;
+      }
+      const saveBtn = $("btn-save-edit-song");
+      saveBtn.disabled = true;
+      const payload = { title, original_artist: artistRaw || null, aliases };
+      const { data, error } = await sb.from("songs").update(payload).eq("id", s.id).select("id,title,original_artist,aliases");
+      saveBtn.disabled = false;
+      if (error || !data || data.length === 0) {
+        msg.textContent = "儲存失敗：" + (error ? error.message : "沒有更新任何資料，請確認登入帳號");
+        msg.hidden = false;
+        return;
+      }
+      s.title = data[0].title;
+      s.original_artist = data[0].original_artist;
+      s.aliases = data[0].aliases || [];
+      buildSongSearchIndex(s);
+      closeEditSongModal();
+      rerenderAfterSongEdit(s);
+      showToast("已儲存曲目修改");
+    });
+  }
+
   // ---- Boot ----
   function init() {
     initTheme();
@@ -1186,6 +1300,7 @@
     bindPlaylistEvents();
     bindPlayerEvents();
     bindDelegatedClicks();
+    bindEditSongEvents();
 
     sb.auth.onAuthStateChange((event, session) => {
       handleAuthSession(session, event);
